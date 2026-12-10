@@ -1,0 +1,61 @@
+# Python environments and cache
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.secret
+*secret*.txt
+*credentials*
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+
+# Security-sensitive directories
+security/credentials/
+security/private/
+security/certificates/
+
+# Backups and temporary files
+backups/
+**/backups/
+*.backup
+*.bak
+*.tmp
+*.dump
+*.sql.gz
+
+# Logs and runtime state
+logs/
+*.log
+*.sqlite
+*.sqlite3
+*.db
+*.pid
+
+# Sensitive evidence and local test output
+evidence/screenshots/
+evidence/logs/
+
+# Node.js
+node_modules/
+dist/
+build/
+
+# IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
