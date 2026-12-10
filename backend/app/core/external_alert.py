@@ -31,7 +31,7 @@ CERTIFICATE_FILE = (
 
 ALERT_URL = os.getenv(
     "SENTINELX_ALERT_URL",
-    "https://192.168.19.129:8443/api/v1/alerts",
+    "https://192.0.2.10:8443/api/v1/alerts",
 )
 
 REQUEST_TIMEOUT = 10

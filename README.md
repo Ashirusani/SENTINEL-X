@@ -135,7 +135,7 @@ SENTINEL-X/
 ### Clone the repository
 
 ```bash
-git clone https://github.com/YOUR-GITHUB-USERNAME/SENTINEL-X.git
+git clone https://github.com/Ashirusani/SENTINEL-X.git
 cd SENTINEL-X
 ```
 

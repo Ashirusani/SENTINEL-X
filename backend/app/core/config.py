@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     secret_key: str
     allowed_hosts: str = "127.0.0.1,localhost"
     # Windows integrity notification settings
-    windows_integrity_source_ip: str = "192.168.19.129"
+    windows_integrity_source_ip: str = "192.0.2.10"
     windows_integrity_max_age: int = 300
 
     # Database settings
