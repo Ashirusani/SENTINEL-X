@@ -1,8 +1,9 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, status, Query
+from sqlalchemy import text
 from sqlalchemy.orm import Session
+
 from app.models.audit_log import AuditLog
-from app.models.security_alert import SecurityAlert
 from app.models.security_alert import SecurityAlert
 from app.schemas.audit import (
     AuditLogResponse,
@@ -25,6 +26,16 @@ router = APIRouter(
     prefix="/api/v1/admin",
     tags=["Administration"],
 )
+
+SUPER_ADMIN_MANAGEMENT_LOCK_ID = 73519044
+
+
+def acquire_super_admin_management_lock(db: Session) -> None:
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(:lock_id)"),
+            {"lock_id": SUPER_ADMIN_MANAGEMENT_LOCK_ID},
+        )
 
 
 def protect_last_super_admin(
@@ -191,6 +202,90 @@ def update_security_alert(
     }
 
 
+
+@router.patch(
+    "/users/{user_id}/role",
+    response_model=AdminUserResponse,
+)
+def update_user_role(
+    user_id: int,
+    role_data: UserRoleUpdate,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_roles("super_admin")
+    ),
+):
+    if current_user.id == user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot change your own role",
+        )
+
+    try:
+        acquire_super_admin_management_lock(db)
+
+        target = (
+            db.query(User)
+            .filter(User.id == user_id)
+            .with_for_update()
+            .first()
+        )
+
+        if target is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User not found",
+            )
+
+        old_role = target.role
+        new_role = role_data.role
+
+        if old_role == new_role:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="User already has this role",
+            )
+
+        if (
+            target.role in {"admin", "super_admin"}
+            and current_user.role != "super_admin"
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only a super administrator can manage privileged accounts",
+            )
+
+        if target.role == "super_admin" and new_role != "super_admin":
+            protect_last_super_admin(db, target)
+
+        target.role = new_role
+
+        record_audit_event(
+            db=db,
+            user_id=current_user.id,
+            action="user.role_updated",
+            resource="user",
+            resource_id=str(target.id),
+            details=(
+                f"Role changed from {old_role} "
+                f"to {new_role} by super administrator "
+                f"{current_user.id}"
+            ),
+            ip_address=get_client_ip(request),
+            status="success",
+        )
+
+        db.commit()
+        db.refresh(target)
+
+        return target
+
+    except Exception:
+        db.rollback()
+        raise
+
+
 @router.patch(
     "/users/{user_id}/status",
     response_model=AdminUserResponse,
@@ -200,44 +295,47 @@ def update_user_status(
     status_data: UserStatusUpdate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(
+        require_roles("admin", "super_admin")
+    ),
 ):
-    if current_user.role not in {"admin", "super_admin"}:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Administrator access required",
-        )
-
     if current_user.id == user_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You cannot change your own account status",
         )
 
-    target = db.query(User).filter(User.id == user_id).first()
-
-    if target is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found",
-        )
-
-    if (
-        target.role in {"admin", "super_admin"}
-        and current_user.role != "super_admin"
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only a super administrator can manage privileged accounts",
-        )
-
-    if target.role == "super_admin" and not status_data.is_active:
-        protect_last_super_admin(db, target)
-
-    old_status = target.is_active
-    target.is_active = status_data.is_active
-
     try:
+        acquire_super_admin_management_lock(db)
+
+        target = (
+            db.query(User)
+            .filter(User.id == user_id)
+            .with_for_update()
+            .first()
+        )
+
+        if target is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User not found",
+            )
+
+        if (
+            target.role in {"admin", "super_admin"}
+            and current_user.role != "super_admin"
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only a super administrator can manage privileged accounts",
+            )
+
+        if target.role == "super_admin" and not status_data.is_active:
+            protect_last_super_admin(db, target)
+
+        old_status = target.is_active
+        target.is_active = status_data.is_active
+
         record_audit_event(
             db=db,
             user_id=current_user.id,
@@ -249,16 +347,18 @@ def update_user_status(
                 f"{old_status} to {target.is_active}"
             ),
             ip_address=get_client_ip(request),
+            status="success",
         )
 
         db.commit()
         db.refresh(target)
 
+        return target
+
     except Exception:
         db.rollback()
         raise
 
-    return target
 
 @router.get(
     "/audit-logs",

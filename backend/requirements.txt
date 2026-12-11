@@ -30,3 +30,5 @@ psycopg==3.3.9
 psycopg-binary==3.3.9
 slowapi==0.1.10
 requests==2.34.2
+email-validator==2.4.0
+python-multipart==0.0.34
