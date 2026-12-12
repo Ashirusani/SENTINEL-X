@@ -4,8 +4,8 @@
 **Project:** SENTINEL-X
 **Document:** Testing Results
 **Environment:** Ubuntu and Windows Server virtual machines
-**Status:** Laboratory testing completed; further testing planned
-**Version:** 1.0
+**Status:** Laboratory testing and initial backend automated testing completed; further testing planned
+**Version:** 1.1
 
 ---
 
@@ -258,7 +258,75 @@ The production database remained separate from the tampering test.
 
 **Status:** Passed.
 
-## 9. Consolidated Test Summary
+## 9. Automated Backend and PostgreSQL Integration Tests
+
+### 9.1 Automated Admin and RBAC Tests
+
+**Objective:** Verify administrative role-management and account-status authorization controls.
+
+**Observed result:** Twelve automated tests passed, covering role permissions, self-management restrictions, missing users, invalid roles, and protection of the last active super-admin account.
+
+**Status:** Passed.
+
+### 9.2 Automated Audit-Integrity Tests
+
+**Objective:** Verify deterministic audit hashing, hash-chain validation, and detection of integrity violations.
+
+**Observed result:** Six automated tests passed, covering identical-record hashing, audit-field modification, valid chains, broken previous-hash links, modified records, and empty audit tables.
+
+**Test framework:** Pytest with an isolated in-memory SQLite test database.
+
+**Status:** Passed.
+
+### 9.3 PostgreSQL Audit-Event Integration
+
+**Objective:** Verify that the actual audit-event writing function records events and links them through the SHA-256 hash chain in PostgreSQL.
+
+**Observed result:** Two audit events were successfully inserted into the dedicated `sentinelx_test_db` database. The second event correctly referenced the first event's hash. Verification reported zero integrity errors.
+
+**Status:** Passed.
+
+### 9.4 Incomplete Audit-Chain Protection
+
+**Objective:** Verify that the audit-writing function refuses to extend a chain when the latest record has no integrity hash.
+
+**Observed result:** The function raised the expected protection error. The deliberately incomplete record was rolled back, and the original two-record test chain remained valid.
+
+**Status:** Passed.
+
+### 9.5 PostgreSQL Concurrent Audit-Writer Test
+
+**Objective:** Verify hash-chain consistency when multiple audit events are submitted concurrently through separate PostgreSQL sessions.
+
+**Test configuration:** Ten concurrent audit events using five worker threads.
+
+**Observed result:**
+- Events requested: 10
+- Events recorded: 10
+- Unique event IDs: 10
+- Total records checked: 12
+- Integrity errors: 0
+- Final chain verification: True
+
+The test demonstrated that the PostgreSQL advisory-lock mechanism serialized these concurrent audit writes without breaking the hash chain.
+
+**Status:** Passed in the laboratory test configuration.
+
+### 9.6 Consolidated Backend Test Results
+
+| Test category | Result |
+|---|---|
+| Automated admin/RBAC tests | 12 passed |
+| Automated audit-integrity tests | 6 passed |
+| Total automated tests | 18 passed |
+| PostgreSQL audit-event insertion | Passed |
+| Incomplete-chain rejection and rollback | Passed |
+| Concurrent PostgreSQL audit writes | 10 of 10 recorded |
+| Final PostgreSQL chain verification | 12 records, 0 errors |
+
+These results represent the tests performed in the current development environment. They do not establish production-scale concurrency or complete backend security coverage.
+
+## 10. Consolidated Test Summary
 
 | Test area | Result |
 |---|---|
@@ -281,7 +349,7 @@ The production database remained separate from the tampering test.
 | Windows-to-Ubuntu notifications | Passed |
 | Notification queue delivery | Passed |
 
-## 10. Outstanding Testing
+## 11. Outstanding Testing
 
 The following areas require additional work:
 
@@ -298,7 +366,7 @@ The following areas require additional work:
 
 These activities have not been represented as completed.
 
-## 11. Testing Limitations
+## 12. Testing Limitations
 
 The tests were performed in a controlled virtual laboratory.
 
@@ -310,7 +378,7 @@ The current hash-chain design does not independently prevent a privileged attack
 
 Further testing, hardening, and independent assessment are required.
 
-## 12. Conclusion
+## 13. Conclusion
 
 The laboratory tests demonstrated that the current SENTINEL-X prototype can authenticate and transfer security alerts between Ubuntu and Windows Server, persist received alerts, verify hash-chain integrity, detect controlled tampering, and exchange authenticated integrity notifications.
 
